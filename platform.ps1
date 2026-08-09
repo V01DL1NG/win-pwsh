@@ -66,6 +66,11 @@ function Install-Tool {
         [Parameter(Mandatory)] [string] $ScoopName
     )
 
+    # Idempotency guard: if tool is already on PATH, skip installation
+    if (Get-Command -Name $Name -ErrorAction SilentlyContinue) {
+        return $true
+    }
+
     $pkgMgr = Get-PackageManager
     switch ($pkgMgr) {
         'winget' { return Invoke-WingetInstall -WingetId $WingetId }

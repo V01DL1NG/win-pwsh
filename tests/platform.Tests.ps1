@@ -50,6 +50,7 @@ Describe 'Get-PSMajorVersion' {
 
 Describe 'Install-Tool' {
     It 'calls Invoke-WingetInstall when winget is the package manager' {
+        Mock Get-Command { $null }
         Mock Get-PackageManager { 'winget' }
         Mock Invoke-WingetInstall { $true }
         Mock Invoke-ScoopInstall { $true }
@@ -62,6 +63,7 @@ Describe 'Install-Tool' {
     }
 
     It 'falls back to Invoke-ScoopInstall when package manager is scoop' {
+        Mock Get-Command { $null }
         Mock Get-PackageManager { 'scoop' }
         Mock Invoke-WingetInstall { $true }
         Mock Invoke-ScoopInstall { $true }
@@ -74,6 +76,7 @@ Describe 'Install-Tool' {
     }
 
     It 'warns and returns $false when no package manager is available' {
+        Mock Get-Command { $null }
         Mock Get-PackageManager { $null }
         Mock Invoke-WingetInstall { $true }
         Mock Invoke-ScoopInstall { $true }
@@ -81,6 +84,19 @@ Describe 'Install-Tool' {
         $result = Install-Tool -Name 'bat' -WingetId 'sharkdp.bat' -ScoopName 'bat' -WarningAction SilentlyContinue
 
         $result | Should -BeFalse
+        Should -Invoke Invoke-WingetInstall -Times 0
+        Should -Invoke Invoke-ScoopInstall -Times 0
+    }
+
+    It 'skips installation and returns $true when tool is already on PATH' {
+        Mock Get-Command { $true }
+        Mock Get-PackageManager { 'winget' }
+        Mock Invoke-WingetInstall { $true }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Tool -Name 'bat' -WingetId 'sharkdp.bat' -ScoopName 'bat'
+
+        $result | Should -BeTrue
         Should -Invoke Invoke-WingetInstall -Times 0
         Should -Invoke Invoke-ScoopInstall -Times 0
     }
