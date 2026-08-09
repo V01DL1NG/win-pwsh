@@ -81,3 +81,60 @@ function Install-Tool {
         }
     }
 }
+
+$script:WinPwshMarkerStart = '# >>> win-pwsh managed block >>>'
+$script:WinPwshMarkerEnd = '# <<< win-pwsh managed block <<<'
+
+function Install-ProfileHook {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $ProfilePath,
+        [Parameter(Mandatory)] [string] $RepoRoot,
+        [Parameter(Mandatory)] [ValidateSet('endpoint', 'mgmt-server')] [string] $Scenario
+    )
+
+    $scenarioFile = Join-Path $RepoRoot "profile\scenario.$Scenario.ps1"
+    $baseFile = Join-Path $RepoRoot 'profile\base.ps1'
+    $block = @"
+$script:WinPwshMarkerStart
+. "$baseFile"
+. "$scenarioFile"
+$script:WinPwshMarkerEnd
+"@
+
+    $profileDir = Split-Path -Parent $ProfilePath
+    if ($profileDir -and -not (Test-Path $profileDir)) {
+        New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+    }
+
+    $existing = if (Test-Path $ProfilePath) { Get-Content -Path $ProfilePath -Raw } else { '' }
+    if ([string]::IsNullOrEmpty($existing)) { $existing = '' }
+
+    if ($existing -match [regex]::Escape($script:WinPwshMarkerStart)) {
+        # Use a MatchEvaluator (not a plain replacement string) so that any
+        # literal `$` or `\` characters in $block — e.g. from file paths —
+        # are inserted verbatim instead of being interpreted as regex
+        # replacement syntax.
+        $pattern = "(?s)$([regex]::Escape($script:WinPwshMarkerStart)).*?$([regex]::Escape($script:WinPwshMarkerEnd))"
+        $evaluator = [System.Text.RegularExpressions.MatchEvaluator] { param($m) $block }
+        $updated = [regex]::Replace($existing, $pattern, $evaluator)
+    }
+    else {
+        $updated = if ($existing.Trim().Length -gt 0) { "$existing`n`n$block`n" } else { "$block`n" }
+    }
+
+    Set-Content -Path $ProfilePath -Value $updated -NoNewline
+}
+
+function Test-ProfileHookInstalled {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $ProfilePath,
+        [Parameter(Mandatory)] [ValidateSet('endpoint', 'mgmt-server')] [string] $Scenario
+    )
+
+    if (-not (Test-Path $ProfilePath)) { return $false }
+    $content = Get-Content -Path $ProfilePath -Raw
+    return $content -match [regex]::Escape($script:WinPwshMarkerStart) -and
+           $content -match [regex]::Escape("scenario.$Scenario.ps1")
+}

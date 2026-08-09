@@ -101,3 +101,55 @@ Describe 'Install-Tool' {
         Should -Invoke Invoke-ScoopInstall -Times 0
     }
 }
+
+Describe 'Install-ProfileHook / Test-ProfileHookInstalled' {
+    BeforeEach {
+        $script:tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path $tempRoot | Out-Null
+        $script:profilePath = Join-Path $tempRoot 'profile.ps1'
+    }
+
+    AfterEach {
+        Remove-Item -Path $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'creates the profile file and directory if missing' {
+        $nested = Join-Path $tempRoot 'nested\deep\profile.ps1'
+        Install-ProfileHook -ProfilePath $nested -RepoRoot $tempRoot -Scenario 'endpoint'
+        Test-Path $nested | Should -BeTrue
+    }
+
+    It 'writes a managed block referencing base.ps1 and the correct scenario file' {
+        Install-ProfileHook -ProfilePath $profilePath -RepoRoot $tempRoot -Scenario 'mgmt-server'
+        $content = Get-Content -Path $profilePath -Raw
+        $content | Should -Match 'profile[/\\]base\.ps1'
+        $content | Should -Match 'profile[/\\]scenario\.mgmt-server\.ps1'
+    }
+
+    It 'preserves existing unrelated content in the profile' {
+        Set-Content -Path $profilePath -Value "Write-Host 'my custom line'"
+        Install-ProfileHook -ProfilePath $profilePath -RepoRoot $tempRoot -Scenario 'endpoint'
+        (Get-Content -Path $profilePath -Raw) | Should -Match ([regex]::Escape("Write-Host 'my custom line'"))
+    }
+
+    It 'is idempotent — running twice does not duplicate the managed block' {
+        Install-ProfileHook -ProfilePath $profilePath -RepoRoot $tempRoot -Scenario 'endpoint'
+        Install-ProfileHook -ProfilePath $profilePath -RepoRoot $tempRoot -Scenario 'endpoint'
+        $content = Get-Content -Path $profilePath -Raw
+        ([regex]::Matches($content, [regex]::Escape('win-pwsh managed block'))).Count | Should -Be 2
+    }
+
+    It 'switching scenario updates the referenced scenario file in place' {
+        Install-ProfileHook -ProfilePath $profilePath -RepoRoot $tempRoot -Scenario 'endpoint'
+        Install-ProfileHook -ProfilePath $profilePath -RepoRoot $tempRoot -Scenario 'mgmt-server'
+        $content = Get-Content -Path $profilePath -Raw
+        $content | Should -Match ([regex]::Escape('scenario.mgmt-server.ps1'))
+        $content | Should -Not -Match ([regex]::Escape('scenario.endpoint.ps1'))
+    }
+
+    It 'Test-ProfileHookInstalled returns $false before install and $true after' {
+        Test-ProfileHookInstalled -ProfilePath $profilePath -Scenario 'endpoint' | Should -BeFalse
+        Install-ProfileHook -ProfilePath $profilePath -RepoRoot $tempRoot -Scenario 'endpoint'
+        Test-ProfileHookInstalled -ProfilePath $profilePath -Scenario 'endpoint' | Should -BeTrue
+    }
+}
