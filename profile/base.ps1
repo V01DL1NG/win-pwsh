@@ -45,3 +45,35 @@ if (Get-Module -ListAvailable -Name PSReadLine) {
         Set-PSReadLineOption -PredictionSource HistoryAndPlugin -PredictionViewStyle ListView
     }
 }
+
+# ===========================================================================
+# CUSTOM FUNCTIONS
+# ===========================================================================
+
+. (Join-Path $script:WinPwshRoot 'profile\functions.ps1')
+
+# ===========================================================================
+# MODERN CLI REPLACEMENTS
+# ===========================================================================
+
+if (Get-Command eza -ErrorAction SilentlyContinue) {
+    Remove-Item -Path Alias:\ls -Force -ErrorAction SilentlyContinue
+    function ll { eza -la --icons @args }
+    function lt { eza --tree --icons --level=2 @args }
+    function ls { eza --icons @args }
+}
+else {
+    if (Get-Module -ListAvailable -Name Terminal-Icons) {
+        Import-Module Terminal-Icons
+    }
+    function ll { Get-ChildItem @args }
+    function lt { Get-ChildItem -Recurse -Depth 2 @args }
+}
+
+if (Get-Command bat -ErrorAction SilentlyContinue) {
+    Remove-Item -Path Alias:\cat -Force -ErrorAction SilentlyContinue
+    function cat { bat --paging=never @args }
+    function catp { bat @args }
+    Set-Alias -Name rawcat -Value Get-Content
+    $env:BAT_THEME = 'gruvbox-dark'
+}
