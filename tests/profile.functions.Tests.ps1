@@ -6,7 +6,7 @@ BeforeAll {
 
 Describe 'meminfo' {
     It 'formats used/total/percentage from Get-CimInstance' {
-        if (-not $IsWindows) {
+        if (-not (Get-Command Get-CimInstance -ErrorAction SilentlyContinue)) {
             Set-ItResult -Skipped -Because 'Get-CimInstance requires the Windows-only CimCmdlets module'
             return
         }

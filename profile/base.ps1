@@ -77,3 +77,7 @@ if (Get-Command bat -ErrorAction SilentlyContinue) {
     Set-Alias -Name rawcat -Value Get-Content
     $env:BAT_THEME = 'gruvbox-dark'
 }
+else {
+    Set-Alias -Name catp -Value Get-Content
+    Set-Alias -Name rawcat -Value Get-Content
+}
