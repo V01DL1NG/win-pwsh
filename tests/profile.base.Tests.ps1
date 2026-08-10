@@ -39,4 +39,16 @@ if (`$psVersion -ge 7 -and `$version -ge [version]'2.2.2') {
         # On this system, we have PSReadLine 2.2.2+ and PS7+, so prediction should be set
         $result | Should -Match "2\.[2-9]\.[0-9].*\|True" -Because "PSReadLine 2.2.2+ on PS7+ should have PredictionSource set"
     }
+
+    It 'defines lg as a lazygit wrapper when lazygit is on PATH' {
+        # This test only asserts behavior on machines where lazygit is actually
+        # installed; skip cleanly otherwise since PATH can't be mocked across
+        # the child pwsh process boundary.
+        if (-not (Get-Command lazygit -ErrorAction SilentlyContinue)) {
+            Set-ItResult -Skipped -Because 'lazygit is not installed on this machine'
+            return
+        }
+        $result = & pwsh -NoLogo -NoProfile -Command ". '$baseScript'; (Get-Command lg -ErrorAction SilentlyContinue) -ne `$null"
+        $result.Trim() | Should -Be 'True'
+    }
 }

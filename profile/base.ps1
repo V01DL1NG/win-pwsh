@@ -81,3 +81,67 @@ else {
     Set-Alias -Name catp -Value Get-Content
     Set-Alias -Name rawcat -Value Get-Content
 }
+
+# ===========================================================================
+# FUZZY FIND (PSFzf)
+# ===========================================================================
+
+if (Get-Module -ListAvailable -Name PSFzf) {
+    Import-Module PSFzf
+    Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r'
+    Set-PsFzfOption -TabExpansion
+
+    $env:FZF_DEFAULT_OPTS = @(
+        '--height=40% --layout=reverse --border=rounded'
+        '--color=bg+:#341948,bg:#0E050F,spinner:#69307A,hl:#EFDCF9'
+        '--color=fg:#EFDCF9,header:#4c1f5e,info:#69307A,pointer:#EFDCF9'
+        '--color=marker:#69307A,fg+:#EFDCF9,prompt:#69307A,hl+:#EFDCF9'
+        '--preview-window=right:50%:wrap'
+    ) -join ' '
+}
+
+# ===========================================================================
+# SMART CD (zoxide)
+# ===========================================================================
+
+if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+    Invoke-Expression (& { (zoxide init powershell | Out-String) })
+}
+
+# ===========================================================================
+# HISTORY (atuin)
+# ===========================================================================
+
+if (Get-Command atuin -ErrorAction SilentlyContinue) {
+    Invoke-Expression (& { (atuin init powershell | Out-String) })
+}
+
+# ===========================================================================
+# DIRENV
+# ===========================================================================
+
+if (Get-Command direnv -ErrorAction SilentlyContinue) {
+    Invoke-Expression (& { (direnv hook pwsh | Out-String) })
+}
+
+# ===========================================================================
+# GIT TOOLING
+# ===========================================================================
+
+if (Get-Module -ListAvailable -Name posh-git) {
+    Import-Module posh-git
+    $GitPromptSettings.EnablePromptStatus = $false  # oh-my-posh owns the prompt
+}
+
+if (Get-Command lazygit -ErrorAction SilentlyContinue) {
+    function lg { & lazygit @args }
+}
+
+# ===========================================================================
+# LOCAL OVERRIDES (untracked, machine-specific)
+# ===========================================================================
+
+$localOverrides = Join-Path $script:WinPwshRoot 'profile\local.ps1'
+if (Test-Path $localOverrides) {
+    . $localOverrides
+}
