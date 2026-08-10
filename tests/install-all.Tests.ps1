@@ -1,0 +1,61 @@
+BeforeAll {
+    . (Join-Path $PSScriptRoot '..' 'platform.ps1')
+    . (Join-Path $PSScriptRoot '..' 'choose-scenario.ps1')
+    . (Join-Path $PSScriptRoot '..' 'terminal' 'apply-terminal-settings.ps1')
+    . (Join-Path $PSScriptRoot '..' 'install-all.ps1')
+}
+
+Describe 'Invoke-Install' {
+    BeforeEach {
+        $script:tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path $tempRoot | Out-Null
+        Mock Install-Tool { $true }
+        Mock Install-Module {}
+        Mock Get-Module { $null } -ParameterFilter { $ListAvailable }
+        Mock Install-ProfileHook {}
+        Mock Get-WindowsTerminalSettingsPath { $null }
+        Mock Merge-TerminalSettings {}
+        Mock Set-CurrentScenario {}
+    }
+
+    AfterEach {
+        Remove-Item -Path $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'records the scenario via Set-CurrentScenario' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
+        Should -Invoke Set-CurrentScenario -Times 1 -ParameterFilter { $Scenario -eq 'endpoint' }
+    }
+
+    It 'installs the common tool set for every scenario' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
+        Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'eza' }
+        Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'oh-my-posh' }
+    }
+
+    It 'installs btop4win only for the mgmt-server scenario' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'mgmt-server'
+        Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'btop4win' }
+    }
+
+    It 'does not install btop4win for the endpoint scenario' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
+        Should -Invoke Install-Tool -Times 0 -ParameterFilter { $Name -eq 'btop4win' }
+    }
+
+    It 'wires the PowerShell 7 profile hook with the chosen scenario' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'mgmt-server'
+        Should -Invoke Install-ProfileHook -ParameterFilter { $Scenario -eq 'mgmt-server' }
+    }
+
+    It 'skips terminal settings merge when Windows Terminal is not found' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint' -WarningAction SilentlyContinue
+        Should -Invoke Merge-TerminalSettings -Times 0
+    }
+
+    It 'merges terminal settings when Windows Terminal settings.json is found' {
+        Mock Get-WindowsTerminalSettingsPath { Join-Path $tempRoot 'settings.json' }
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
+        Should -Invoke Merge-TerminalSettings -Times 1
+    }
+}
