@@ -54,7 +54,9 @@ Describe 'Invoke-Install' {
     }
 
     It 'merges terminal settings when Windows Terminal settings.json is found' {
-        Mock Get-WindowsTerminalSettingsPath { Join-Path $tempRoot 'settings.json' }
+        $fakeSettingsPath = Join-Path $tempRoot 'settings.json'
+        Set-Content -Path $fakeSettingsPath -Value '{}'
+        Mock Get-WindowsTerminalSettingsPath { $fakeSettingsPath }
         Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
         Should -Invoke Merge-TerminalSettings -Times 1
     }

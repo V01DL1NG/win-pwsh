@@ -61,7 +61,7 @@ function Invoke-Install {
     }
 
     $wtSettingsPath = Get-WindowsTerminalSettingsPath
-    if ($wtSettingsPath) {
+    if ($wtSettingsPath -and (Test-Path $wtSettingsPath)) {
         Merge-TerminalSettings -SettingsPath $wtSettingsPath -SnippetPath (Join-Path $RepoRoot 'terminal' 'velvet.settings.snippet.json') | Out-Null
         Write-Host 'Windows Terminal settings updated.'
     }
