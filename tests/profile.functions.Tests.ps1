@@ -1,9 +1,15 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot '..' 'profile' 'functions.ps1')
+    # Ensure copy alias is removed in test scope (Pester may restore it)
+    Remove-Item -Path Alias:\copy -Force -ErrorAction SilentlyContinue
 }
 
 Describe 'meminfo' {
     It 'formats used/total/percentage from Get-CimInstance' {
+        if (-not $IsWindows) {
+            Set-ItResult -Skipped -Because 'Get-CimInstance requires the Windows-only CimCmdlets module'
+            return
+        }
         Mock Get-CimInstance {
             [pscustomobject]@{
                 TotalVisibleMemorySize = 16777216   # 16 GB in KB
@@ -24,6 +30,8 @@ Describe 'whatsmyip' {
 Describe 'copy' {
     It 'joins piped lines and sends them to Set-Clipboard' {
         Mock Set-Clipboard {}
+        # Remove copy alias to ensure function is called (not Copy-Item alias)
+        Remove-Item -Path Alias:\copy -Force -ErrorAction SilentlyContinue
         'line1', 'line2' | copy
         Should -Invoke Set-Clipboard -Times 1 -ParameterFilter { $Value -eq "line1`nline2" -or $args[0] -eq "line1`nline2" }
     }
