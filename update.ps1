@@ -11,6 +11,9 @@ function Invoke-Update {
 
     Write-Host 'Pulling latest changes...'
     git -C $RepoRoot pull
+    if ($LASTEXITCODE -ne 0) {
+        throw "git pull failed with exit code $LASTEXITCODE"
+    }
 
     $scenario = Get-CurrentScenario -RepoRoot $RepoRoot
     if (-not $scenario) {
@@ -21,7 +24,9 @@ function Invoke-Update {
     # Prefer the freshly pulled install-all.ps1 on disk (so update always
     # re-installs using the latest code). Fall back to an already-loaded
     # Invoke-Install (e.g. pre-loaded/mocked by a caller or test) only when
-    # no on-disk copy exists yet.
+    # no on-disk copy exists yet. The $LASTEXITCODE check above ensures this
+    # fallback can only be reached with a genuinely successful pull — never
+    # as a silent mask for a failed one.
     $installAllPath = Join-Path $RepoRoot 'install-all.ps1'
     if (Test-Path $installAllPath) {
         . $installAllPath

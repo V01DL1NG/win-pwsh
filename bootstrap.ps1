@@ -16,6 +16,9 @@ function Invoke-Bootstrap {
     if (Test-Path (Join-Path $RepoRoot '.git')) {
         Write-Host "win-pwsh already present at '$RepoRoot' — pulling latest."
         git -C $RepoRoot pull
+        if ($LASTEXITCODE -ne 0) {
+            throw "git pull failed with exit code $LASTEXITCODE"
+        }
     }
     else {
         Write-Host "Cloning win-pwsh into '$RepoRoot'..."
@@ -24,18 +27,24 @@ function Invoke-Bootstrap {
             New-Item -ItemType Directory -Path $parent -Force | Out-Null
         }
         git clone $RepoUrl $RepoRoot
+        if ($LASTEXITCODE -ne 0) {
+            throw "git clone failed with exit code $LASTEXITCODE"
+        }
     }
 
     # Prefer the freshly cloned/pulled install-all.ps1 on disk (so bootstrap
     # always installs using the latest code). Fall back to an already-loaded
     # Invoke-Install (e.g. pre-loaded/mocked by a caller or test) only when
-    # no on-disk copy exists yet.
+    # no on-disk copy exists yet. The $LASTEXITCODE checks above ensure this
+    # fallback can only be reached with a genuinely successful clone/pull —
+    # never as a silent mask for a failed one.
     $installAllPath = Join-Path $RepoRoot 'install-all.ps1'
     if (Test-Path $installAllPath) {
         . $installAllPath
     }
-    elseif (-not (Get-Command Invoke-Install -ErrorAction SilentlyContinue)) {
-        throw "Cannot find '$installAllPath' and Invoke-Install is not already available."
+    elseif (-not (Get-Command Invoke-Install -ErrorAction SilentlyContinue) -or
+            -not (Get-Command Select-Scenario -ErrorAction SilentlyContinue)) {
+        throw "Cannot find '$installAllPath' and Invoke-Install/Select-Scenario are not already available."
     }
     Invoke-Install -RepoRoot $RepoRoot -Scenario (Select-Scenario)
 }

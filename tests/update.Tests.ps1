@@ -13,7 +13,12 @@ Describe 'Invoke-Update' {
     BeforeEach {
         $script:tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
         New-Item -ItemType Directory -Path $tempRoot | Out-Null
-        Mock git {}
+        # Explicitly reset $LASTEXITCODE to 0 so the mock represents a
+        # successful git invocation — update.ps1 checks $LASTEXITCODE after
+        # the git pull call and throws on failure, so a stale nonzero value
+        # left over from elsewhere in the process would make every test
+        # below fail on that check.
+        Mock git { $global:LASTEXITCODE = 0 }
         Mock Invoke-Install {}
     }
 
@@ -34,7 +39,24 @@ Describe 'Invoke-Update' {
     }
 
     It 'warns and does not install when no scenario has been recorded yet' {
-        Invoke-Update -RepoRoot $tempRoot -WarningAction SilentlyContinue
+        Invoke-Update -RepoRoot $tempRoot -WarningVariable warnings -WarningAction SilentlyContinue
         Should -Invoke Invoke-Install -Times 0
+        $warnings | Should -Not -BeNullOrEmpty
+        $warnings[0] | Should -Match 'No scenario recorded yet'
+    }
+
+    It 'loads install-all.ps1 from disk (primary branch) when it exists at RepoRoot after pulling' {
+        # git is mocked as a no-op, so nothing is ever really pulled. Simulate
+        # a successful real pull by dropping a stub install-all.ps1 at
+        # RepoRoot ourselves — this exercises the primary `Test-Path
+        # $installAllPath` dot-source branch (not just the Get-Command
+        # fallback that the other tests above exercise implicitly, since
+        # RepoRoot never actually contains install-all.ps1 in those cases).
+        Set-CurrentScenario -RepoRoot $tempRoot -Scenario 'endpoint'
+        Set-Content -Path (Join-Path $tempRoot 'install-all.ps1') -Value '# stub install-all.ps1 fixture; intentionally defines nothing so the outer Mock Invoke-Install stays in effect'
+
+        Invoke-Update -RepoRoot $tempRoot
+
+        Should -Invoke Invoke-Install -Times 1
     }
 }
