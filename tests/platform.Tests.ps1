@@ -1,5 +1,5 @@
 BeforeAll {
-    . (Join-Path $PSScriptRoot '..' 'platform.ps1')
+    . (Join-Path (Join-Path $PSScriptRoot '..') 'platform.ps1')
 }
 
 Describe 'Get-PackageManager' {
@@ -99,6 +99,42 @@ Describe 'Install-Tool' {
         $result | Should -BeTrue
         Should -Invoke Invoke-WingetInstall -Times 0
         Should -Invoke Invoke-ScoopInstall -Times 0
+    }
+}
+
+Describe 'Get-ProfileTargetPath' {
+    It 'derives both profile paths when running FROM PowerShell 7' {
+        $targets = @(Get-ProfileTargetPath -AllHostsProfile 'C:\Users\jo\Documents\PowerShell\profile.ps1')
+        $targets | Should -HaveCount 2
+        $targets | Should -Contain 'C:\Users\jo\Documents\PowerShell\profile.ps1'
+        $targets | Should -Contain 'C:\Users\jo\Documents\WindowsPowerShell\profile.ps1'
+    }
+
+    It 'derives both profile paths when running FROM Windows PowerShell 5.1' {
+        # Regression guard: the old `-replace '\\PowerShell\\', ...` derivation
+        # silently produced only the 5.1 path here (the pattern never matched
+        # a path that already said WindowsPowerShell), so PowerShell 7's
+        # profile was never wired when installing from 5.1.
+        $targets = @(Get-ProfileTargetPath -AllHostsProfile 'C:\Users\jo\Documents\WindowsPowerShell\profile.ps1')
+        $targets | Should -HaveCount 2
+        $targets | Should -Contain 'C:\Users\jo\Documents\WindowsPowerShell\profile.ps1'
+        $targets | Should -Contain 'C:\Users\jo\Documents\PowerShell\profile.ps1'
+    }
+
+    It 'does not duplicate the path it was given' {
+        $targets = @(Get-ProfileTargetPath -AllHostsProfile 'C:\Users\jo\Documents\PowerShell\profile.ps1')
+        ($targets | Where-Object { $_ -eq 'C:\Users\jo\Documents\PowerShell\profile.ps1' }) | Should -HaveCount 1
+    }
+
+    It 'keeps the OneDrive-redirected Documents folder of the given path' {
+        $targets = @(Get-ProfileTargetPath -AllHostsProfile 'C:\Users\jo\OneDrive\Documents\PowerShell\profile.ps1')
+        $targets | Should -Contain 'C:\Users\jo\OneDrive\Documents\WindowsPowerShell\profile.ps1'
+    }
+
+    It 'falls back to just the given path when it has no PowerShell folder to swap' {
+        $targets = @(Get-ProfileTargetPath -AllHostsProfile '/home/jo/.config/somewhere/profile.ps1')
+        $targets | Should -HaveCount 1
+        $targets[0] | Should -Be '/home/jo/.config/somewhere/profile.ps1'
     }
 }
 

@@ -1,5 +1,5 @@
 Describe 'profile/scenario.endpoint.ps1' {
-    BeforeAll { $script:endpointScript = Join-Path $PSScriptRoot '..' 'profile' 'scenario.endpoint.ps1' }
+    BeforeAll { $script:endpointScript = Join-Path $PSScriptRoot (Join-Path '..' (Join-Path 'profile' 'scenario.endpoint.ps1')) }
 
     It 'exists and dot-sources without throwing' {
         Test-Path $endpointScript | Should -BeTrue
@@ -13,7 +13,7 @@ Describe 'profile/scenario.endpoint.ps1' {
 }
 
 Describe 'profile/scenario.mgmt-server.ps1' {
-    BeforeAll { $script:mgmtScript = Join-Path $PSScriptRoot '..' 'profile' 'scenario.mgmt-server.ps1' }
+    BeforeAll { $script:mgmtScript = Join-Path $PSScriptRoot (Join-Path '..' (Join-Path 'profile' 'scenario.mgmt-server.ps1')) }
 
     It 'exists and dot-sources without throwing' {
         Test-Path $mgmtScript | Should -BeTrue

@@ -1,8 +1,9 @@
 BeforeAll {
-    . (Join-Path $PSScriptRoot '..' 'platform.ps1')
-    . (Join-Path $PSScriptRoot '..' 'choose-scenario.ps1')
-    . (Join-Path $PSScriptRoot '..' 'terminal' 'apply-terminal-settings.ps1')
-    . (Join-Path $PSScriptRoot '..' 'install-all.ps1')
+    $script:repoRoot = Join-Path $PSScriptRoot '..'
+    . (Join-Path $repoRoot 'platform.ps1')
+    . (Join-Path $repoRoot 'choose-scenario.ps1')
+    . (Join-Path $repoRoot (Join-Path 'terminal' 'apply-terminal-settings.ps1'))
+    . (Join-Path $repoRoot 'install-all.ps1')
 }
 
 Describe 'Invoke-Install' {
@@ -46,6 +47,16 @@ Describe 'Invoke-Install' {
     It 'wires the PowerShell 7 profile hook with the chosen scenario' {
         Invoke-Install -RepoRoot $tempRoot -Scenario 'mgmt-server'
         Should -Invoke Install-ProfileHook -ParameterFilter { $Scenario -eq 'mgmt-server' }
+    }
+
+    It 'wires both the PowerShell 7 and Windows PowerShell 5.1 profiles' {
+        Mock Get-ProfileTargetPath {
+            @('C:\Users\jo\Documents\PowerShell\profile.ps1',
+              'C:\Users\jo\Documents\WindowsPowerShell\profile.ps1')
+        }
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
+        Should -Invoke Install-ProfileHook -Times 1 -ParameterFilter { $ProfilePath -eq 'C:\Users\jo\Documents\PowerShell\profile.ps1' }
+        Should -Invoke Install-ProfileHook -Times 1 -ParameterFilter { $ProfilePath -eq 'C:\Users\jo\Documents\WindowsPowerShell\profile.ps1' }
     }
 
     It 'skips terminal settings merge when Windows Terminal is not found' {

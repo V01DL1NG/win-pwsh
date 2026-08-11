@@ -1,5 +1,5 @@
 BeforeAll {
-    . (Join-Path $PSScriptRoot '..' 'profile' 'functions.ps1')
+    . (Join-Path $PSScriptRoot (Join-Path '..' (Join-Path 'profile' 'functions.ps1')))
     # Ensure copy alias is removed in test scope (Pester may restore it)
     Remove-Item -Path Alias:\copy -Force -ErrorAction SilentlyContinue
 }

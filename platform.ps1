@@ -126,6 +126,53 @@ $script:WinPwshMarkerEnd
     Set-Content -Path $ProfilePath -Value $updated -NoNewline
 }
 
+function Get-ProfileTargetPath {
+    <#
+        .SYNOPSIS
+        Returns every CurrentUserAllHosts profile path that should be wired up,
+        independent of which shell is currently running.
+
+        .DESCRIPTION
+        PowerShell 7 keeps its per-user profile in
+        <Documents>\PowerShell\profile.ps1 while Windows PowerShell 5.1 uses
+        <Documents>\WindowsPowerShell\profile.ps1. Deriving one from the other
+        by string-replacing '\PowerShell\' only works when running FROM
+        PowerShell 7 — from 5.1 the pattern never matches, so the dedup guard
+        skips it and the PowerShell 7 profile is never wired. Instead, split
+        the given path into <parent><sep><shell folder><sep><leaf> and rebuild
+        BOTH variants explicitly, so the result is identical no matter which
+        shell invoked the installer.
+    #>
+    [CmdletBinding()]
+    param([string] $AllHostsProfile = $PROFILE.CurrentUserAllHosts)
+
+    $targets = [System.Collections.Generic.List[string]]::new()
+    if ([string]::IsNullOrWhiteSpace($AllHostsProfile)) { return $targets.ToArray() }
+    $targets.Add($AllHostsProfile)
+
+    # Plain string parsing (no Split-Path/Join-Path) so the separators of the
+    # incoming path are preserved verbatim — that keeps the rebuilt PowerShell
+    # variant byte-identical to $PROFILE.CurrentUserAllHosts when it is the
+    # one we started from, which is what the dedup below relies on.
+    $pattern = '^(?<parent>.*)(?<sep1>[\\/])(?:WindowsPowerShell|PowerShell)(?<sep2>[\\/])(?<leaf>[^\\/]+)$'
+    if ($AllHostsProfile -notmatch $pattern) { return $targets.ToArray() }
+
+    $parent = $Matches['parent']
+    $sep1 = $Matches['sep1']
+    $sep2 = $Matches['sep2']
+    $leaf = $Matches['leaf']
+
+    foreach ($folder in @('PowerShell', 'WindowsPowerShell')) {
+        $candidate = "$parent$sep1$folder$sep2$leaf"
+        # -eq on strings is case-insensitive, which is what Windows paths want.
+        if (-not ($targets | Where-Object { $_ -eq $candidate })) {
+            $targets.Add($candidate)
+        }
+    }
+
+    return $targets.ToArray()
+}
+
 function Test-ProfileHookInstalled {
     [CmdletBinding()]
     param(

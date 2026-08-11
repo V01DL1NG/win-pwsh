@@ -1,8 +1,9 @@
 BeforeAll {
-    . (Join-Path $PSScriptRoot '..' 'platform.ps1')
-    . (Join-Path $PSScriptRoot '..' 'choose-scenario.ps1')
-    . (Join-Path $PSScriptRoot '..' 'terminal' 'apply-terminal-settings.ps1')
-    . (Join-Path $PSScriptRoot '..' 'doctor.ps1')
+    $script:repoRoot = Join-Path $PSScriptRoot '..'
+    . (Join-Path $repoRoot 'platform.ps1')
+    . (Join-Path $repoRoot 'choose-scenario.ps1')
+    . (Join-Path $repoRoot (Join-Path 'terminal' 'apply-terminal-settings.ps1'))
+    . (Join-Path $repoRoot 'doctor.ps1')
 }
 
 Describe 'Invoke-DoctorChecks' {

@@ -10,7 +10,9 @@ param(
 
 . (Join-Path $RepoRoot 'platform.ps1')
 . (Join-Path $RepoRoot 'choose-scenario.ps1')
-. (Join-Path $RepoRoot 'terminal' 'apply-terminal-settings.ps1')
+# NOTE: nested two-argument Join-Path calls only — the 3+ argument form
+# (-AdditionalChildPath) is PowerShell 6+ and throws on Windows PowerShell 5.1.
+. (Join-Path $RepoRoot (Join-Path 'terminal' 'apply-terminal-settings.ps1'))
 
 function Invoke-Install {
     [CmdletBinding()]
@@ -50,19 +52,18 @@ function Invoke-Install {
         }
     }
 
-    $profileTargets = [System.Collections.Generic.List[string]]::new()
-    $profileTargets.Add($PROFILE.CurrentUserAllHosts)
-    $windowsPSProfile = $PROFILE.CurrentUserAllHosts -replace '\\PowerShell\\', '\WindowsPowerShell\'
-    if ($windowsPSProfile -ne $PROFILE.CurrentUserAllHosts -and -not $profileTargets.Contains($windowsPSProfile)) {
-        $profileTargets.Add($windowsPSProfile)
-    }
+    # Wire BOTH the PowerShell 7 and Windows PowerShell 5.1 profiles, derived
+    # independently of which shell is running this installer (see
+    # Get-ProfileTargetPath in platform.ps1).
+    $profileTargets = @(Get-ProfileTargetPath)
     foreach ($p in $profileTargets) {
         Install-ProfileHook -ProfilePath $p -RepoRoot $RepoRoot -Scenario $Scenario
     }
 
     $wtSettingsPath = Get-WindowsTerminalSettingsPath
     if ($wtSettingsPath -and (Test-Path $wtSettingsPath)) {
-        Merge-TerminalSettings -SettingsPath $wtSettingsPath -SnippetPath (Join-Path $RepoRoot 'terminal' 'velvet.settings.snippet.json') | Out-Null
+        $snippetPath = Join-Path $RepoRoot (Join-Path 'terminal' 'velvet.settings.snippet.json')
+        Merge-TerminalSettings -SettingsPath $wtSettingsPath -SnippetPath $snippetPath | Out-Null
         Write-Host 'Windows Terminal settings updated.'
     }
     else {

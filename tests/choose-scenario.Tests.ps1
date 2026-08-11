@@ -1,5 +1,5 @@
 BeforeAll {
-    . (Join-Path $PSScriptRoot '..' 'choose-scenario.ps1')
+    . (Join-Path (Join-Path $PSScriptRoot '..') 'choose-scenario.ps1')
 }
 
 Describe 'Get-CurrentScenario / Set-CurrentScenario' {

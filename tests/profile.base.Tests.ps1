@@ -1,6 +1,6 @@
 Describe 'profile/base.ps1' {
     BeforeAll {
-        $script:baseScript = Join-Path $PSScriptRoot '..' 'profile' 'base.ps1'
+        $script:baseScript = Join-Path $PSScriptRoot (Join-Path '..' (Join-Path 'profile' 'base.ps1'))
     }
 
     It 'exists' {
@@ -16,6 +16,17 @@ Describe 'profile/base.ps1' {
     It 'sets PSReadLine to Vi edit mode' {
         $result = & pwsh -NoLogo -NoProfile -Command ". '$baseScript'; (Get-PSReadLineOption).EditMode"
         $result.Trim() | Should -Be 'Vi'
+    }
+
+    It 'sets PSReadLine colours to real ESC-prefixed ANSI sequences' {
+        # The colour strings must start with a genuine ESC (0x1B). They used to
+        # be written with the backtick-e escape, which only PowerShell 6+
+        # understands — on Windows PowerShell 5.1 it degrades to a literal 'e'
+        # and Set-PSReadLineOption throws, so every 5.1 shell start showed a
+        # red error and got no syntax highlighting at all.
+        $result = & pwsh -NoLogo -NoProfile -Command ". '$baseScript'; [int][char](Get-PSReadLineOption).CommandColor[0]; (Get-PSReadLineOption).CommandColor.Substring(1)"
+        $result[0].Trim() | Should -Be '27'
+        $result[1].Trim() | Should -Be '[38;2;239;220;249;1m'
     }
 
     It 'guards PredictionSource against PSReadLine < 2.2.2' {

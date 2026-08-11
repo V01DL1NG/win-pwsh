@@ -6,7 +6,9 @@ param(
 
 . (Join-Path $RepoRoot 'platform.ps1')
 . (Join-Path $RepoRoot 'choose-scenario.ps1')
-. (Join-Path $RepoRoot 'terminal' 'apply-terminal-settings.ps1')
+# NOTE: nested two-argument Join-Path calls only — the 3+ argument form
+# (-AdditionalChildPath) is PowerShell 6+ and throws on Windows PowerShell 5.1.
+. (Join-Path $RepoRoot (Join-Path 'terminal' 'apply-terminal-settings.ps1'))
 
 function Invoke-DoctorChecks {
     [CmdletBinding()]
