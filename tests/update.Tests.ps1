@@ -2,11 +2,13 @@ BeforeAll {
     # install-all.ps1 (and the files it dot-sources) define Invoke-Install
     # as a real command so that Mock below has something to shadow, without
     # requiring a real checkout on disk during tests.
-    . (Join-Path $PSScriptRoot '..' 'platform.ps1')
-    . (Join-Path $PSScriptRoot '..' 'choose-scenario.ps1')
-    . (Join-Path $PSScriptRoot '..' 'terminal' 'apply-terminal-settings.ps1')
-    . (Join-Path $PSScriptRoot '..' 'install-all.ps1')
-    . (Join-Path $PSScriptRoot '..' 'update.ps1')
+    $script:repoRoot = Join-Path $PSScriptRoot '..'
+    . (Join-Path $repoRoot 'platform.ps1')
+    . (Join-Path $repoRoot 'choose-scenario.ps1')
+    . (Join-Path $repoRoot (Join-Path 'terminal' 'apply-terminal-settings.ps1'))
+    . (Join-Path $repoRoot 'install-all.ps1')
+    . (Join-Path $repoRoot 'update.ps1')
+    $script:installAllFixture = Join-Path $PSScriptRoot (Join-Path 'fixtures' 'install-all.fixture.ps1')
 }
 
 Describe 'Invoke-Update' {
@@ -45,19 +47,29 @@ Describe 'Invoke-Update' {
         $warnings[0] | Should -Match 'No scenario recorded yet'
     }
 
-    It 'loads install-all.ps1 from disk (primary branch) when it exists at RepoRoot after pulling' {
+    It 'runs install-all.ps1 from disk (primary branch) when it exists at RepoRoot after pulling' {
         # git is mocked as a no-op, so nothing is ever really pulled. Simulate
-        # a successful real pull by dropping a stub install-all.ps1 at
-        # RepoRoot ourselves — this exercises the primary `Test-Path
-        # $installAllPath` dot-source branch (not just the Get-Command
-        # fallback that the other tests above exercise implicitly, since
-        # RepoRoot never actually contains install-all.ps1 in those cases).
-        Set-CurrentScenario -RepoRoot $tempRoot -Scenario 'endpoint'
-        Set-Content -Path (Join-Path $tempRoot 'install-all.ps1') -Value '# stub install-all.ps1 fixture; intentionally defines nothing so the outer Mock Invoke-Install stays in effect'
+        # a successful real pull by dropping an install-all.ps1 at RepoRoot
+        # ourselves — this exercises the primary `Test-Path $installAllPath`
+        # branch (not just the Get-Command fallback that the other tests above
+        # exercise implicitly, since RepoRoot never actually contains
+        # install-all.ps1 in those cases).
+        #
+        # The fixture carries a REAL param() block, exactly like the real
+        # install-all.ps1. That is the whole point: with the previous
+        # `. $installAllPath` implementation that param block ran in
+        # Invoke-Update's scope and overwrote its local $scenario with an
+        # empty string, so Invoke-Install was called with '' and threw. A
+        # comment-only stub has no param block and hid the bug completely.
+        Set-CurrentScenario -RepoRoot $tempRoot -Scenario 'mgmt-server'
+        Copy-Item -Path $installAllFixture -Destination (Join-Path $tempRoot 'install-all.ps1')
 
         Invoke-Update -RepoRoot $tempRoot
 
-        Should -Invoke Invoke-Install -Times 1
+        $receipt = @(Get-Content -Path (Join-Path $tempRoot 'install-all-receipt.txt'))
+        $receipt | Should -HaveCount 1 -Because 'install-all.ps1 must run exactly once, with no double invocation'
+        $receipt[0] | Should -Be "mgmt-server|$tempRoot" -Because 'the recorded scenario must survive the hand-off to install-all.ps1'
+        Should -Invoke Invoke-Install -Times 1 -ParameterFilter { $Scenario -eq 'mgmt-server' }
     }
 
     It 'does not throw CommandNotFoundException when invoked standalone in a clean process' {
@@ -66,7 +78,7 @@ Describe 'Invoke-Update' {
         # is dot-sourced. Running in a clean pwsh process (no pre-loaded dependencies)
         # would have failed before the fix with:
         #   CommandNotFoundException: The term 'Get-CurrentScenario' is not recognized
-        $updateScript = Join-Path $PSScriptRoot '..' 'update.ps1'
+        $updateScript = Join-Path (Join-Path $PSScriptRoot '..') 'update.ps1'
         $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
         New-Item -ItemType Directory -Path $tempDir | Out-Null
 

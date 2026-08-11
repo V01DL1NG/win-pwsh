@@ -38,15 +38,23 @@ function Invoke-Bootstrap {
     # no on-disk copy exists yet. The $LASTEXITCODE checks above ensure this
     # fallback can only be reached with a genuinely successful clone/pull —
     # never as a silent mask for a failed one.
+    #
+    # install-all.ps1 is INVOKED (&), never dot-sourced: dot-sourcing would
+    # run its param() block in this function's scope and silently clobber
+    # any local variable sharing a name with one of its parameters (see the
+    # same note in update.ps1). Invoked this way it prompts for the scenario
+    # itself when -Scenario is not supplied, so nothing needs to be passed.
     $installAllPath = Join-Path $RepoRoot 'install-all.ps1'
     if (Test-Path $installAllPath) {
-        . $installAllPath
+        & $installAllPath -RepoRoot $RepoRoot
     }
-    elseif (-not (Get-Command Invoke-Install -ErrorAction SilentlyContinue) -or
-            -not (Get-Command Select-Scenario -ErrorAction SilentlyContinue)) {
+    elseif ((Get-Command Invoke-Install -ErrorAction SilentlyContinue) -and
+            (Get-Command Select-Scenario -ErrorAction SilentlyContinue)) {
+        Invoke-Install -RepoRoot $RepoRoot -Scenario (Select-Scenario)
+    }
+    else {
         throw "Cannot find '$installAllPath' and Invoke-Install/Select-Scenario are not already available."
     }
-    Invoke-Install -RepoRoot $RepoRoot -Scenario (Select-Scenario)
 }
 
 if ($MyInvocation.InvocationName -ne '.') {

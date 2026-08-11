@@ -2,11 +2,13 @@ BeforeAll {
     # install-all.ps1 (and the files it dot-sources) define Invoke-Install
     # and Select-Scenario as real commands so that Mock below has something
     # to shadow, without requiring a real checkout on disk during tests.
-    . (Join-Path $PSScriptRoot '..' 'platform.ps1')
-    . (Join-Path $PSScriptRoot '..' 'choose-scenario.ps1')
-    . (Join-Path $PSScriptRoot '..' 'terminal' 'apply-terminal-settings.ps1')
-    . (Join-Path $PSScriptRoot '..' 'install-all.ps1')
-    . (Join-Path $PSScriptRoot '..' 'bootstrap.ps1')
+    $script:repoRoot = Join-Path $PSScriptRoot '..'
+    . (Join-Path $repoRoot 'platform.ps1')
+    . (Join-Path $repoRoot 'choose-scenario.ps1')
+    . (Join-Path $repoRoot (Join-Path 'terminal' 'apply-terminal-settings.ps1'))
+    . (Join-Path $repoRoot 'install-all.ps1')
+    . (Join-Path $repoRoot 'bootstrap.ps1')
+    $script:installAllFixture = Join-Path $PSScriptRoot (Join-Path 'fixtures' 'install-all.fixture.ps1')
 }
 
 Describe 'Invoke-Bootstrap' {
@@ -43,18 +45,29 @@ Describe 'Invoke-Bootstrap' {
         Should -Invoke Invoke-Install -Times 1
     }
 
-    It 'loads install-all.ps1 from disk (primary branch) when it exists at RepoRoot after cloning' {
+    It 'runs install-all.ps1 from disk (primary branch) when it exists at RepoRoot after cloning' {
         # git is mocked as a no-op, so nothing is ever really cloned. Simulate
-        # a successful real clone by dropping a stub install-all.ps1 at
-        # RepoRoot ourselves — this exercises the primary `Test-Path
-        # $installAllPath` dot-source branch (not just the Get-Command
-        # fallback that the other tests above exercise implicitly, since
-        # RepoRoot never actually contains install-all.ps1 in those cases).
+        # a successful real clone by dropping an install-all.ps1 at RepoRoot
+        # ourselves — this exercises the primary `Test-Path $installAllPath`
+        # branch (not just the Get-Command fallback that the other tests above
+        # exercise implicitly, since RepoRoot never actually contains
+        # install-all.ps1 in those cases).
+        #
+        # The fixture carries a REAL param() block, like the real
+        # install-all.ps1, so this test would catch a regression back to
+        # dot-sourcing (which runs that param block in Invoke-Bootstrap's own
+        # scope and clobbers its locals). A comment-only stub could not.
         New-Item -ItemType Directory -Path $tempRoot | Out-Null
-        Set-Content -Path (Join-Path $tempRoot 'install-all.ps1') -Value '# stub install-all.ps1 fixture; intentionally defines nothing so the outer Mock Invoke-Install stays in effect'
+        Copy-Item -Path $installAllFixture -Destination (Join-Path $tempRoot 'install-all.ps1')
 
         Invoke-Bootstrap -RepoUrl 'https://example.invalid/win-pwsh.git' -RepoRoot $tempRoot
 
-        Should -Invoke Invoke-Install -Times 1
+        $receipt = @(Get-Content -Path (Join-Path $tempRoot 'install-all-receipt.txt'))
+        $receipt | Should -HaveCount 1 -Because 'install-all.ps1 must run exactly once, with no double invocation'
+        # No -Scenario is passed: install-all.ps1 picks the scenario itself
+        # when invoked without one, and it must receive the RepoRoot bootstrap
+        # cloned into — unchanged by its own parameter defaults.
+        $receipt[0] | Should -Be "endpoint|$tempRoot"
+        Should -Invoke Invoke-Install -Times 1 -ParameterFilter { $Scenario -eq 'endpoint' }
     }
 }

@@ -29,14 +29,24 @@ function Invoke-Update {
     # no on-disk copy exists yet. The $LASTEXITCODE check above ensures this
     # fallback can only be reached with a genuinely successful pull — never
     # as a silent mask for a failed one.
+    #
+    # install-all.ps1 is INVOKED (&), never dot-sourced. It has its own
+    # param() block, and dot-sourcing runs a param block in the *caller's*
+    # scope: because PowerShell variable names are case-insensitive, that
+    # would silently overwrite $scenario above with install-all.ps1's own
+    # unbound $Scenario (an empty string) and $RepoRoot with its default.
+    # Invoking it as a script keeps its parameters in its own scope, and the
+    # scenario is handed over explicitly as an argument evaluated here.
     $installAllPath = Join-Path $RepoRoot 'install-all.ps1'
     if (Test-Path $installAllPath) {
-        . $installAllPath
+        & $installAllPath -RepoRoot $RepoRoot -Scenario $scenario
     }
-    elseif (-not (Get-Command Invoke-Install -ErrorAction SilentlyContinue)) {
+    elseif (Get-Command Invoke-Install -ErrorAction SilentlyContinue) {
+        Invoke-Install -RepoRoot $RepoRoot -Scenario $scenario
+    }
+    else {
         throw "Cannot find '$installAllPath' and Invoke-Install is not already available."
     }
-    Invoke-Install -RepoRoot $RepoRoot -Scenario $scenario
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
