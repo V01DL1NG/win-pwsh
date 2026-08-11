@@ -5,6 +5,8 @@ param(
     [string] $RepoRoot = (Split-Path -Parent $PSCommandPath)
 )
 
+. (Join-Path $RepoRoot 'choose-scenario.ps1')
+
 function Invoke-Update {
     [CmdletBinding()]
     param([Parameter(Mandatory)] [string] $RepoRoot)

@@ -59,4 +59,38 @@ Describe 'Invoke-Update' {
 
         Should -Invoke Invoke-Install -Times 1
     }
+
+    It 'does not throw CommandNotFoundException when invoked standalone in a clean process' {
+        # This test verifies that update.ps1 properly dot-sources choose-scenario.ps1
+        # at startup, so that Get-CurrentScenario is available before Invoke-Install
+        # is dot-sourced. Running in a clean pwsh process (no pre-loaded dependencies)
+        # would have failed before the fix with:
+        #   CommandNotFoundException: The term 'Get-CurrentScenario' is not recognized
+        $updateScript = Join-Path $PSScriptRoot '..' 'update.ps1'
+        $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path $tempDir | Out-Null
+
+        try {
+            # Initialize a git repo so git commands work
+            & git -C $tempDir init *>$null
+
+            # Invoke in a clean pwsh process without any pre-loaded dependencies
+            $result = & pwsh -NoLogo -NoProfile -Command @"
+. '$updateScript'
+try {
+    Invoke-Update -RepoRoot '$tempDir' -WarningAction SilentlyContinue
+} catch {
+    # Fail only if Get-CurrentScenario is not recognized (the bug we fixed)
+    if (`$_.Exception.Message -match 'Get-CurrentScenario.*not recognized|CommandNotFoundException.*Get-CurrentScenario') {
+        throw
+    }
+    # Other errors (git pull failing, missing files, etc) are OK for this test
+}
+'Success'
+"@
+            $result | Should -Contain 'Success'
+        } finally {
+            Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
