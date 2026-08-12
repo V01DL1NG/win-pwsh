@@ -40,10 +40,10 @@ Describe 'Invoke-Install' {
         Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'git' -and $WingetId -eq 'Git.Git' -and $ScoopName -eq 'git' }
     }
 
-    It 'installs the FiraCode Nerd Font used by velvet.settings.snippet.json and velvet.omp.json' {
+    It 'installs the FiraCode Nerd Font used by velvet.settings.snippet.json and velvet.omp.json, from the nerd-fonts Scoop bucket' {
         Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
         Should -Invoke Install-Font -Times 1 -ParameterFilter {
-            $WingetId -eq 'DEVCOM.FiraCodeNerdFont' -and $ScoopName -eq 'firacode-nf'
+            $WingetId -eq 'DEVCOM.FiraCodeNerdFont' -and $ScoopName -eq 'firacode-nf' -and $ScoopBucket -eq 'nerd-fonts'
         }
     }
 

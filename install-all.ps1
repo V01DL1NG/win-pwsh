@@ -45,8 +45,11 @@ function Invoke-Install {
     # it, Windows Terminal falls back to a default font and every glyph
     # renders as a tofu box.
     Write-Host 'Installing FiraCode Nerd Font...'
+    # firacode-nf lives in Scoop's 'nerd-fonts' bucket, not the default
+    # 'main' bucket — ScoopBucket makes Install-Font add it first if the
+    # Scoop fallback path is taken.
     Install-Font -Name 'FiraCode Nerd Font' -WingetId 'DEVCOM.FiraCodeNerdFont' -ScoopName 'firacode-nf' `
-        -FileNamePattern 'FiraCodeNerdFont*.ttf' | Out-Null
+        -FileNamePattern 'FiraCodeNerdFont*.ttf' -ScoopBucket 'nerd-fonts' | Out-Null
 
     if ($Scenario -eq 'mgmt-server') {
         Write-Host 'Installing mgmt-server extras...'

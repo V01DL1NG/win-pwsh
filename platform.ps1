@@ -82,6 +82,34 @@ function Install-Scoop {
         installed. Scoop's official installer requires no admin rights and
         installs entirely under %USERPROFILE%\scoop, which is what makes it
         viable on a locked-down, no-admin endpoint.
+
+        .DESCRIPTION
+        Three safety properties, each corresponding to a real failure mode:
+
+        1. Invoke-ScoopBootstrap's pipeline output is discarded (`| Out-Null`).
+           Otherwise anything the remote installer script emits (informational
+           `Write-Output`, bare strings, etc.) would become part of this
+           function's own return value — a non-empty array is truthy, so
+           `if (Install-Scoop)` would pass even when scoop never actually
+           became available, and the caller would go on to run `scoop install`
+           against a still-nonexistent command.
+        2. The bootstrap runs inside try/catch. `Invoke-RestMethod | Invoke-Expression`
+           executes arbitrary remote content and can throw for reasons entirely
+           outside our control (e.g. a corporate proxy returning an HTML block
+           page instead of the installer script — exactly the kind of
+           managed/locked-down endpoint this fallback exists to serve). An
+           unhandled throw here would kill the entire install run — modules,
+           profile wiring, terminal theming, everything — before any of that
+           had a chance to happen. A failed bootstrap should degrade to
+           "Scoop isn't available", not "the whole installer crashed".
+        3. $env:WINPWSH_FORCE_PKG_MGR -eq 'none' short-circuits before the
+           bootstrap attempt. That override's documented meaning is "no
+           package manager, give up" — it exists specifically so contributors
+           and tests can force that state safely. Without this guard, forcing
+           'none' makes Get-PackageManager return $null, which sends
+           Install-Tool/Install-Font down this exact path and — on a machine
+           where scoop genuinely isn't installed yet — triggers a real,
+           live network call to get.scoop.sh.
     #>
     [CmdletBinding()]
     param()
@@ -90,8 +118,39 @@ function Install-Scoop {
         return $true
     }
 
-    Invoke-ScoopBootstrap
+    if ($env:WINPWSH_FORCE_PKG_MGR -eq 'none') {
+        return $false
+    }
+
+    try {
+        Invoke-ScoopBootstrap | Out-Null
+    }
+    catch {
+        Write-Warning "Scoop bootstrap failed: $_"
+        return $false
+    }
+
     return [bool](Get-Command scoop -ErrorAction SilentlyContinue)
+}
+
+function Add-ScoopBucket {
+    <#
+        .SYNOPSIS
+        Ensures a Scoop bucket has been added.
+
+        .DESCRIPTION
+        Isolated in its own thin function — exactly like Invoke-WingetInstall,
+        Invoke-ScoopInstall, and Invoke-ScoopBootstrap isolate their real
+        winget/scoop calls — so that tests can Mock it out entirely.
+        `scoop bucket add` is idempotent on its own (a no-op, not an error,
+        when the bucket is already present), so no extra presence check is
+        layered on top here.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [string] $Name)
+
+    scoop bucket add $Name | Out-Null
+    return $LASTEXITCODE -eq 0
 }
 
 function Install-ViaPackageManager {
@@ -108,32 +167,48 @@ function Install-ViaPackageManager {
         idempotency guard before calling this (a command-on-PATH check for
         tools, a font-file check for fonts) since that check differs by
         install kind.
+
+        ScoopBucket is optional: some Scoop packages (e.g. Nerd Fonts) live
+        outside the default 'main' bucket and need `scoop bucket add`
+        run first. Tools installed from 'main' should leave it unset.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [string] $Name,
         [Parameter(Mandatory)] [string] $WingetId,
-        [Parameter(Mandatory)] [string] $ScoopName
+        [Parameter(Mandatory)] [string] $ScoopName,
+        [string] $ScoopBucket
     )
 
     $pkgMgr = Get-PackageManager
+    $wingetAttempted = $false
 
     if ($pkgMgr -eq 'winget') {
+        $wingetAttempted = $true
         if (Invoke-WingetInstall -WingetId $WingetId) { return $true }
         Write-Warning "winget install of '$Name' failed — falling back to Scoop."
     }
     elseif ($pkgMgr -eq 'scoop') {
-        return Invoke-ScoopInstall -ScoopName $ScoopName
+        if ($ScoopBucket) { Add-ScoopBucket -Name $ScoopBucket | Out-Null }
+        if (Invoke-ScoopInstall -ScoopName $ScoopName) { return $true }
+        Write-Warning "scoop install of '$Name' failed."
+        return $false
     }
 
     # Either the winget install failed above, or no package manager was
     # detected at all (e.g. winget absent and Scoop not yet installed) — try
     # Scoop as a fallback, bootstrapping it first if needed.
     if (Install-Scoop) {
+        if ($ScoopBucket) { Add-ScoopBucket -Name $ScoopBucket | Out-Null }
         return Invoke-ScoopInstall -ScoopName $ScoopName
     }
 
-    Write-Warning "No package manager available (winget or scoop) — cannot install '$Name'."
+    if ($wingetAttempted) {
+        Write-Warning "winget install of '$Name' failed and Scoop is unavailable — cannot install '$Name'."
+    }
+    else {
+        Write-Warning "No package manager available (winget or scoop) — cannot install '$Name'."
+    }
     return $false
 }
 
@@ -261,28 +336,38 @@ function Test-FontInstalled {
     <#
         .SYNOPSIS
         Checks whether a font is already installed by looking for a matching
-        font file under the user's per-user font directory.
+        font file under the user's per-user font directory OR the machine-
+        wide font directory.
 
         .DESCRIPTION
         Get-Command doesn't work as a presence check for fonts — fonts
         aren't commands on PATH. Windows 10+ allows per-user font installs
         under %LOCALAPPDATA%\Microsoft\Windows\Fonts without admin rights,
         which is exactly what matters for the no-admin endpoint scenario, so
-        that's the default directory checked here. FontDirectory is a
-        parameter (rather than baked in) so tests can point it at a temp
-        directory instead of depending on a real Windows font folder layout.
+        that's the default for FontDirectory. But an elevated install (e.g.
+        winget run with admin rights, which is normal on the mgmt-server
+        scenario) lands in the machine-wide %WINDIR%\Fonts instead — checking
+        only the per-user directory would miss that and re-attempt the
+        install on every subsequent run. Both FontDirectory and
+        SystemFontDirectory are parameters (rather than baked in) so tests
+        can point them at temp directories instead of depending on a real
+        Windows font folder layout.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [string] $FileNamePattern,
-        [string] $FontDirectory = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts' })
+        [string] $FontDirectory = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts' }),
+        [string] $SystemFontDirectory = $(if ($env:WINDIR) { Join-Path $env:WINDIR 'Fonts' })
     )
 
-    if ([string]::IsNullOrWhiteSpace($FontDirectory) -or -not (Test-Path $FontDirectory)) {
-        return $false
+    foreach ($dir in @($FontDirectory, $SystemFontDirectory)) {
+        if ([string]::IsNullOrWhiteSpace($dir) -or -not (Test-Path $dir)) { continue }
+        if (Get-ChildItem -Path $dir -Filter $FileNamePattern -ErrorAction SilentlyContinue) {
+            return $true
+        }
     }
 
-    return [bool](Get-ChildItem -Path $FontDirectory -Filter $FileNamePattern -ErrorAction SilentlyContinue)
+    return $false
 }
 
 function Install-Font {
@@ -297,13 +382,16 @@ function Install-Font {
         [Parameter(Mandatory)] [string] $WingetId,
         [Parameter(Mandatory)] [string] $ScoopName,
         [Parameter(Mandatory)] [string] $FileNamePattern,
-        [string] $FontDirectory = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts' })
+        [string] $ScoopBucket,
+        [string] $FontDirectory = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts' }),
+        [string] $SystemFontDirectory = $(if ($env:WINDIR) { Join-Path $env:WINDIR 'Fonts' })
     )
 
-    # Idempotency guard: if a matching font file already exists, skip installation
-    if (Test-FontInstalled -FileNamePattern $FileNamePattern -FontDirectory $FontDirectory) {
+    # Idempotency guard: if a matching font file already exists (per-user or
+    # machine-wide), skip installation
+    if (Test-FontInstalled -FileNamePattern $FileNamePattern -FontDirectory $FontDirectory -SystemFontDirectory $SystemFontDirectory) {
         return $true
     }
 
-    return Install-ViaPackageManager -Name $Name -WingetId $WingetId -ScoopName $ScoopName
+    return Install-ViaPackageManager -Name $Name -WingetId $WingetId -ScoopName $ScoopName -ScoopBucket $ScoopBucket
 }
