@@ -1,6 +1,7 @@
 BeforeAll {
-    . (Join-Path $PSScriptRoot '..' 'terminal' 'apply-terminal-settings.ps1')
-    $script:snippetPath = Join-Path $PSScriptRoot '..' 'terminal' 'velvet.settings.snippet.json'
+    $script:terminalDir = Join-Path (Join-Path $PSScriptRoot '..') 'terminal'
+    . (Join-Path $terminalDir 'apply-terminal-settings.ps1')
+    $script:snippetPath = Join-Path $terminalDir 'velvet.settings.snippet.json'
 }
 
 Describe 'Get-WindowsTerminalSettingsPath' {
@@ -57,6 +58,20 @@ Describe 'Merge-TerminalSettings' {
         $result = Get-Content -Path $settingsPath -Raw | ConvertFrom-Json
         $result.keybindings[0].command | Should -Be 'copy'
         $result.profiles.list[0].name | Should -Be 'PowerShell'
+    }
+
+    It 'keeps the ORIGINAL settings in the backup when run more than once' {
+        # Regression guard: the backup used to be rewritten on every run, so
+        # after the second run (install-all.ps1/update.ps1 re-run this every
+        # time) the "backup" held the already-themed file and the user's true
+        # original settings.json was gone for good.
+        $original = Get-Content -Path $settingsPath -Raw
+
+        $backupPath = Merge-TerminalSettings -SettingsPath $settingsPath -SnippetPath $snippetPath
+        Merge-TerminalSettings -SettingsPath $settingsPath -SnippetPath $snippetPath | Out-Null
+
+        (Get-Content -Path $backupPath -Raw) | Should -Be $original
+        (Get-Content -Path $backupPath -Raw) | Should -Not -Match 'Velvet'
     }
 
     It 'is idempotent — running twice does not duplicate the Velvet scheme' {

@@ -24,8 +24,14 @@ function Merge-TerminalSettings {
         throw "Windows Terminal settings not found at '$SettingsPath'"
     }
 
+    # Back up ONCE: install-all.ps1/update.ps1 re-run this on every update, so
+    # overwriting the backup each time would replace the user's true original
+    # settings.json with an already-themed copy after the second run, making
+    # the original unrecoverable.
     $backupPath = "$SettingsPath.winpwsh-backup"
-    Copy-Item -Path $SettingsPath -Destination $backupPath -Force
+    if (-not (Test-Path $backupPath)) {
+        Copy-Item -Path $SettingsPath -Destination $backupPath
+    }
 
     $settings = Get-Content -Path $SettingsPath -Raw | ConvertFrom-Json
     $snippet = Get-Content -Path $SnippetPath -Raw | ConvertFrom-Json
