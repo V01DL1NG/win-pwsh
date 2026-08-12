@@ -1,0 +1,29 @@
+{
+  "scheme": {
+    "name": "Velvet",
+    "background": "#0E050F",
+    "foreground": "#EFDCF9",
+    "black": "#0E050F",
+    "red": "#69307A",
+    "green": "#4c1f5e",
+    "yellow": "#E4F34A",
+    "blue": "#341948",
+    "purple": "#69307A",
+    "cyan": "#7FD5EA",
+    "white": "#EFDCF9",
+    "brightBlack": "#341948",
+    "brightRed": "#69307A",
+    "brightGreen": "#4c1f5e",
+    "brightYellow": "#E4F34A",
+    "brightBlue": "#69307A",
+    "brightPurple": "#EFDCF9",
+    "brightCyan": "#7FD5EA",
+    "brightWhite": "#EFDCF9",
+    "cursorColor": "#EFDCF9",
+    "selectionBackground": "#341948"
+  },
+  "font": {
+    "face": "FiraCode Nerd Font",
+    "size": 11
+  }
+}
