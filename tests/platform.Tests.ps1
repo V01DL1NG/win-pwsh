@@ -75,17 +75,19 @@ Describe 'Install-Tool' {
         Should -Invoke Invoke-WingetInstall -Times 0
     }
 
-    It 'warns and returns $false when no package manager is available' {
+    It 'warns and returns $false when no package manager is available and Scoop cannot be bootstrapped' {
         Mock Get-Command { $null }
         Mock Get-PackageManager { $null }
         Mock Invoke-WingetInstall { $true }
         Mock Invoke-ScoopInstall { $true }
+        Mock Install-Scoop { $false }
 
         $result = Install-Tool -Name 'bat' -WingetId 'sharkdp.bat' -ScoopName 'bat' -WarningAction SilentlyContinue
 
         $result | Should -BeFalse
         Should -Invoke Invoke-WingetInstall -Times 0
         Should -Invoke Invoke-ScoopInstall -Times 0
+        Should -Invoke Install-Scoop -Times 1
     }
 
     It 'skips installation and returns $true when tool is already on PATH' {
@@ -99,6 +101,83 @@ Describe 'Install-Tool' {
         $result | Should -BeTrue
         Should -Invoke Invoke-WingetInstall -Times 0
         Should -Invoke Invoke-ScoopInstall -Times 0
+    }
+
+    It 'falls back to Scoop when winget install fails' {
+        Mock Get-Command { $null }
+        Mock Get-PackageManager { 'winget' }
+        Mock Invoke-WingetInstall { $false }
+        Mock Install-Scoop { $true }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Tool -Name 'bat' -WingetId 'sharkdp.bat' -ScoopName 'bat' -WarningAction SilentlyContinue
+
+        $result | Should -BeTrue
+        Should -Invoke Invoke-WingetInstall -Times 1 -ParameterFilter { $WingetId -eq 'sharkdp.bat' }
+        Should -Invoke Install-Scoop -Times 1
+        Should -Invoke Invoke-ScoopInstall -Times 1 -ParameterFilter { $ScoopName -eq 'bat' }
+    }
+
+    It 'returns $false when winget install fails and Scoop cannot be bootstrapped' {
+        Mock Get-Command { $null }
+        Mock Get-PackageManager { 'winget' }
+        Mock Invoke-WingetInstall { $false }
+        Mock Install-Scoop { $false }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Tool -Name 'bat' -WingetId 'sharkdp.bat' -ScoopName 'bat' -WarningAction SilentlyContinue
+
+        $result | Should -BeFalse
+        Should -Invoke Invoke-ScoopInstall -Times 0
+    }
+
+    It 'bootstraps and uses Scoop when no package manager was initially detected' {
+        Mock Get-Command { $null }
+        Mock Get-PackageManager { $null }
+        Mock Install-Scoop { $true }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Tool -Name 'bat' -WingetId 'sharkdp.bat' -ScoopName 'bat'
+
+        $result | Should -BeTrue
+        Should -Invoke Install-Scoop -Times 1
+        Should -Invoke Invoke-ScoopInstall -Times 1 -ParameterFilter { $ScoopName -eq 'bat' }
+    }
+}
+
+Describe 'Install-Scoop' {
+    It 'returns $true without bootstrapping when scoop is already on PATH' {
+        Mock Get-Command { $true } -ParameterFilter { $Name -eq 'scoop' }
+        Mock Invoke-ScoopBootstrap {}
+
+        $result = Install-Scoop
+
+        $result | Should -BeTrue
+        Should -Invoke Invoke-ScoopBootstrap -Times 0
+    }
+
+    It 'bootstraps scoop when missing and returns $true if scoop is present afterward' {
+        $script:installScoopCallCount = 0
+        Mock Get-Command {
+            $script:installScoopCallCount++
+            if ($script:installScoopCallCount -eq 1) { $null } else { $true }
+        } -ParameterFilter { $Name -eq 'scoop' }
+        Mock Invoke-ScoopBootstrap {}
+
+        $result = Install-Scoop
+
+        $result | Should -BeTrue
+        Should -Invoke Invoke-ScoopBootstrap -Times 1
+    }
+
+    It 'returns $false when scoop is still missing after bootstrapping' {
+        Mock Get-Command { $null } -ParameterFilter { $Name -eq 'scoop' }
+        Mock Invoke-ScoopBootstrap {}
+
+        $result = Install-Scoop
+
+        $result | Should -BeFalse
+        Should -Invoke Invoke-ScoopBootstrap -Times 1
     }
 }
 

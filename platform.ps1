@@ -58,6 +58,85 @@ function Invoke-ScoopInstall {
     return $LASTEXITCODE -eq 0
 }
 
+function Invoke-ScoopBootstrap {
+    <#
+        .SYNOPSIS
+        Runs Scoop's real, official bootstrap installer.
+
+        .DESCRIPTION
+        Isolated in its own thin function — exactly like Invoke-WingetInstall
+        and Invoke-ScoopInstall isolate their real winget/scoop calls — so
+        that tests can Mock it out entirely. This performs a real network
+        request and must never run for real inside a test.
+    #>
+    [CmdletBinding()]
+    param()
+
+    Invoke-RestMethod get.scoop.sh | Invoke-Expression
+}
+
+function Install-Scoop {
+    <#
+        .SYNOPSIS
+        Ensures Scoop is available, bootstrapping it if it is not already
+        installed. Scoop's official installer requires no admin rights and
+        installs entirely under %USERPROFILE%\scoop, which is what makes it
+        viable on a locked-down, no-admin endpoint.
+    #>
+    [CmdletBinding()]
+    param()
+
+    if (Get-Command scoop -ErrorAction SilentlyContinue) {
+        return $true
+    }
+
+    Invoke-ScoopBootstrap
+    return [bool](Get-Command scoop -ErrorAction SilentlyContinue)
+}
+
+function Install-ViaPackageManager {
+    <#
+        .SYNOPSIS
+        Shared winget-then-Scoop dispatch used by both Install-Tool and
+        Install-Font.
+
+        .DESCRIPTION
+        Prefers winget when it is the detected package manager; if the
+        winget install fails, or no package manager was detected at all,
+        falls back to Scoop — bootstrapping Scoop first if it isn't already
+        installed. Callers are responsible for their own "already installed"
+        idempotency guard before calling this (a command-on-PATH check for
+        tools, a font-file check for fonts) since that check differs by
+        install kind.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $WingetId,
+        [Parameter(Mandatory)] [string] $ScoopName
+    )
+
+    $pkgMgr = Get-PackageManager
+
+    if ($pkgMgr -eq 'winget') {
+        if (Invoke-WingetInstall -WingetId $WingetId) { return $true }
+        Write-Warning "winget install of '$Name' failed — falling back to Scoop."
+    }
+    elseif ($pkgMgr -eq 'scoop') {
+        return Invoke-ScoopInstall -ScoopName $ScoopName
+    }
+
+    # Either the winget install failed above, or no package manager was
+    # detected at all (e.g. winget absent and Scoop not yet installed) — try
+    # Scoop as a fallback, bootstrapping it first if needed.
+    if (Install-Scoop) {
+        return Invoke-ScoopInstall -ScoopName $ScoopName
+    }
+
+    Write-Warning "No package manager available (winget or scoop) — cannot install '$Name'."
+    return $false
+}
+
 function Install-Tool {
     [CmdletBinding()]
     param(
@@ -71,15 +150,7 @@ function Install-Tool {
         return $true
     }
 
-    $pkgMgr = Get-PackageManager
-    switch ($pkgMgr) {
-        'winget' { return Invoke-WingetInstall -WingetId $WingetId }
-        'scoop'  { return Invoke-ScoopInstall -ScoopName $ScoopName }
-        default {
-            Write-Warning "No package manager available (winget or scoop) — cannot install '$Name'."
-            return $false
-        }
-    }
+    return Install-ViaPackageManager -Name $Name -WingetId $WingetId -ScoopName $ScoopName
 }
 
 $script:WinPwshMarkerStart = '# >>> win-pwsh managed block >>>'

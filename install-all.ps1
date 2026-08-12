@@ -24,6 +24,7 @@ function Invoke-Install {
     Set-CurrentScenario -RepoRoot $RepoRoot -Scenario $Scenario
 
     $commonTools = @(
+        @{ Name = 'git';        WingetId = 'Git.Git';                 ScoopName = 'git' }
         @{ Name = 'eza';        WingetId = 'eza-community.eza';       ScoopName = 'eza' }
         @{ Name = 'bat';        WingetId = 'sharkdp.bat';             ScoopName = 'bat' }
         @{ Name = 'fzf';        WingetId = 'junegunn.fzf';            ScoopName = 'fzf' }

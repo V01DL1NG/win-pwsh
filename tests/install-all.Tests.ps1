@@ -34,6 +34,11 @@ Describe 'Invoke-Install' {
         Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'oh-my-posh' }
     }
 
+    It 'installs git as part of the common tool set (needed by bootstrap.ps1/update.ps1 and posh-git/lazygit)' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
+        Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'git' -and $WingetId -eq 'Git.Git' -and $ScoopName -eq 'git' }
+    }
+
     It 'installs btop4win only for the mgmt-server scenario' {
         Invoke-Install -RepoRoot $tempRoot -Scenario 'mgmt-server'
         Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'btop4win' }
