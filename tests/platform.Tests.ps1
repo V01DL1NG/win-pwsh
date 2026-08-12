@@ -268,3 +268,92 @@ Describe 'Install-ProfileHook / Test-ProfileHookInstalled' {
         Test-ProfileHookInstalled -ProfilePath $profilePath -Scenario 'endpoint' | Should -BeTrue
     }
 }
+
+Describe 'Test-FontInstalled' {
+    BeforeEach {
+        $script:fontTempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path $fontTempRoot | Out-Null
+    }
+
+    AfterEach {
+        Remove-Item -Path $fontTempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'returns $false when the font directory does not exist' {
+        $missing = Join-Path $fontTempRoot 'does-not-exist'
+        Test-FontInstalled -FileNamePattern 'FiraCodeNerdFont*.ttf' -FontDirectory $missing | Should -BeFalse
+    }
+
+    It 'returns $false when the font directory exists but has no matching file' {
+        Test-FontInstalled -FileNamePattern 'FiraCodeNerdFont*.ttf' -FontDirectory $fontTempRoot | Should -BeFalse
+    }
+
+    It 'returns $true when a matching font file is present' {
+        New-Item -ItemType File -Path (Join-Path $fontTempRoot 'FiraCodeNerdFont-Regular.ttf') | Out-Null
+        Test-FontInstalled -FileNamePattern 'FiraCodeNerdFont*.ttf' -FontDirectory $fontTempRoot | Should -BeTrue
+    }
+}
+
+Describe 'Install-Font' {
+    BeforeEach {
+        $script:fontTempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
+        New-Item -ItemType Directory -Path $fontTempRoot | Out-Null
+    }
+
+    AfterEach {
+        Remove-Item -Path $fontTempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'skips installation and returns $true when the font file is already present' {
+        New-Item -ItemType File -Path (Join-Path $fontTempRoot 'FiraCodeNerdFont-Regular.ttf') | Out-Null
+        Mock Get-PackageManager { 'winget' }
+        Mock Invoke-WingetInstall { $true }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Font -Name 'FiraCode Nerd Font' -WingetId 'DEVCOM.FiraCodeNerdFont' -ScoopName 'firacode-nf' `
+            -FileNamePattern 'FiraCodeNerdFont*.ttf' -FontDirectory $fontTempRoot
+
+        $result | Should -BeTrue
+        Should -Invoke Invoke-WingetInstall -Times 0
+        Should -Invoke Invoke-ScoopInstall -Times 0
+    }
+
+    It 'installs via winget when the font is missing and winget is the package manager' {
+        Mock Get-PackageManager { 'winget' }
+        Mock Invoke-WingetInstall { $true }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Font -Name 'FiraCode Nerd Font' -WingetId 'DEVCOM.FiraCodeNerdFont' -ScoopName 'firacode-nf' `
+            -FileNamePattern 'FiraCodeNerdFont*.ttf' -FontDirectory $fontTempRoot
+
+        $result | Should -BeTrue
+        Should -Invoke Invoke-WingetInstall -Times 1 -ParameterFilter { $WingetId -eq 'DEVCOM.FiraCodeNerdFont' }
+        Should -Invoke Invoke-ScoopInstall -Times 0
+    }
+
+    It 'falls back to Scoop when the winget font install fails' {
+        Mock Get-PackageManager { 'winget' }
+        Mock Invoke-WingetInstall { $false }
+        Mock Install-Scoop { $true }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Font -Name 'FiraCode Nerd Font' -WingetId 'DEVCOM.FiraCodeNerdFont' -ScoopName 'firacode-nf' `
+            -FileNamePattern 'FiraCodeNerdFont*.ttf' -FontDirectory $fontTempRoot -WarningAction SilentlyContinue
+
+        $result | Should -BeTrue
+        Should -Invoke Invoke-ScoopInstall -Times 1 -ParameterFilter { $ScoopName -eq 'firacode-nf' }
+    }
+
+    It 'installs via Scoop directly when scoop is the package manager' {
+        Mock Get-PackageManager { 'scoop' }
+        Mock Invoke-WingetInstall { $true }
+        Mock Invoke-ScoopInstall { $true }
+
+        $result = Install-Font -Name 'FiraCode Nerd Font' -WingetId 'DEVCOM.FiraCodeNerdFont' -ScoopName 'firacode-nf' `
+            -FileNamePattern 'FiraCodeNerdFont*.ttf' -FontDirectory $fontTempRoot
+
+        $result | Should -BeTrue
+        Should -Invoke Invoke-WingetInstall -Times 0
+        Should -Invoke Invoke-ScoopInstall -Times 1 -ParameterFilter { $ScoopName -eq 'firacode-nf' }
+    }
+}

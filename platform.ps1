@@ -256,3 +256,54 @@ function Test-ProfileHookInstalled {
     return $content -match [regex]::Escape($script:WinPwshMarkerStart) -and
            $content -match [regex]::Escape("scenario.$Scenario.ps1")
 }
+
+function Test-FontInstalled {
+    <#
+        .SYNOPSIS
+        Checks whether a font is already installed by looking for a matching
+        font file under the user's per-user font directory.
+
+        .DESCRIPTION
+        Get-Command doesn't work as a presence check for fonts — fonts
+        aren't commands on PATH. Windows 10+ allows per-user font installs
+        under %LOCALAPPDATA%\Microsoft\Windows\Fonts without admin rights,
+        which is exactly what matters for the no-admin endpoint scenario, so
+        that's the default directory checked here. FontDirectory is a
+        parameter (rather than baked in) so tests can point it at a temp
+        directory instead of depending on a real Windows font folder layout.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $FileNamePattern,
+        [string] $FontDirectory = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts' })
+    )
+
+    if ([string]::IsNullOrWhiteSpace($FontDirectory) -or -not (Test-Path $FontDirectory)) {
+        return $false
+    }
+
+    return [bool](Get-ChildItem -Path $FontDirectory -Filter $FileNamePattern -ErrorAction SilentlyContinue)
+}
+
+function Install-Font {
+    <#
+        .SYNOPSIS
+        Installs a font via winget (falling back to Scoop) unless a
+        matching font file is already present.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $WingetId,
+        [Parameter(Mandatory)] [string] $ScoopName,
+        [Parameter(Mandatory)] [string] $FileNamePattern,
+        [string] $FontDirectory = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts' })
+    )
+
+    # Idempotency guard: if a matching font file already exists, skip installation
+    if (Test-FontInstalled -FileNamePattern $FileNamePattern -FontDirectory $FontDirectory) {
+        return $true
+    }
+
+    return Install-ViaPackageManager -Name $Name -WingetId $WingetId -ScoopName $ScoopName
+}

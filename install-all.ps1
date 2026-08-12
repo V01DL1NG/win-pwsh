@@ -40,6 +40,14 @@ function Invoke-Install {
         Install-Tool -Name $tool.Name -WingetId $tool.WingetId -ScoopName $tool.ScoopName | Out-Null
     }
 
+    # FiraCode Nerd Font — required for velvet.settings.snippet.json's "face"
+    # and for the powerline/glyph icons baked into velvet.omp.json. Without
+    # it, Windows Terminal falls back to a default font and every glyph
+    # renders as a tofu box.
+    Write-Host 'Installing FiraCode Nerd Font...'
+    Install-Font -Name 'FiraCode Nerd Font' -WingetId 'DEVCOM.FiraCodeNerdFont' -ScoopName 'firacode-nf' `
+        -FileNamePattern 'FiraCodeNerdFont*.ttf' | Out-Null
+
     if ($Scenario -eq 'mgmt-server') {
         Write-Host 'Installing mgmt-server extras...'
         Install-Tool -Name 'btop4win' -WingetId 'aristocratos.btop4win' -ScoopName 'btop4win' | Out-Null

@@ -11,6 +11,7 @@ Describe 'Invoke-Install' {
         $script:tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid())
         New-Item -ItemType Directory -Path $tempRoot | Out-Null
         Mock Install-Tool { $true }
+        Mock Install-Font { $true }
         Mock Install-Module {}
         Mock Get-Module { $null } -ParameterFilter { $ListAvailable }
         Mock Install-ProfileHook {}
@@ -37,6 +38,13 @@ Describe 'Invoke-Install' {
     It 'installs git as part of the common tool set (needed by bootstrap.ps1/update.ps1 and posh-git/lazygit)' {
         Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
         Should -Invoke Install-Tool -Times 1 -ParameterFilter { $Name -eq 'git' -and $WingetId -eq 'Git.Git' -and $ScoopName -eq 'git' }
+    }
+
+    It 'installs the FiraCode Nerd Font used by velvet.settings.snippet.json and velvet.omp.json' {
+        Invoke-Install -RepoRoot $tempRoot -Scenario 'endpoint'
+        Should -Invoke Install-Font -Times 1 -ParameterFilter {
+            $WingetId -eq 'DEVCOM.FiraCodeNerdFont' -and $ScoopName -eq 'firacode-nf'
+        }
     }
 
     It 'installs btop4win only for the mgmt-server scenario' {
